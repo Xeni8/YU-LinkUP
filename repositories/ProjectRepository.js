@@ -17,6 +17,9 @@ const ProjectRepository = {
 
   // Project Listing
   findListing: (id) => one("SELECT * FROM project_listings WHERE listing_id = ?", Number(id)),
+  createListing: ({ sectionId, title, description, memberLimit }) => Number(run(
+    "INSERT INTO project_listings (section_id, title, description, member_limit) VALUES (?, ?, ?, ?)",
+    sectionId, title, description || "", memberLimit).lastInsertRowid),
   saveListing: (listing) => run("UPDATE project_listings SET status = ? WHERE listing_id = ?", listing.status, listing.listing_id),
 
   //TeamMembership (creator is the row with role = 'Creator')
@@ -26,6 +29,9 @@ const ProjectRepository = {
   creatorId: (listingId) => (one("SELECT student_id FROM team_memberships WHERE listing_id = ? AND role = 'Creator'", listingId) || {}).student_id,
   addMembership: (listingId, studentId, role) =>
     run("INSERT INTO team_memberships (listing_id, student_id, role) VALUES (?, ?, ?)", listingId, studentId, role),
+  leaveMembership: (listingId, studentId) =>
+    run("UPDATE team_memberships SET status = 'Left', left_date = datetime('now') WHERE listing_id = ? AND student_id = ? AND status = 'Active'",
+      listingId, studentId),
 
   // Student's active team in this section, if any
   activeTeamInSection: (studentId, sectionId) => one(`
@@ -34,6 +40,11 @@ const ProjectRepository = {
 
   //Join Request
   findRequest: (id) => one("SELECT * FROM join_requests WHERE request_id = ?", Number(id)),
+  createRequest: ({ listingId, studentId, message }) => Number(run(
+    "INSERT INTO join_requests (listing_id, student_id, message) VALUES (?, ?, ?)",
+    listingId, studentId, message || "").lastInsertRowid),
+  hasPendingRequest: (listingId, studentId) =>
+    !!one("SELECT 1 FROM join_requests WHERE listing_id = ? AND student_id = ? AND status = 'Pending'", listingId, studentId),
   saveRequest: (request) => run("UPDATE join_requests SET status = ?, decided_date = datetime('now') WHERE request_id = ?",
     request.status, request.request_id),
   pendingRequests: (listingId) => all("SELECT * FROM join_requests WHERE listing_id = ? AND status = 'Pending'", listingId),
@@ -44,11 +55,41 @@ const ProjectRepository = {
     WHERE r.student_id = ? AND r.status = 'Pending' AND l.section_id = ? AND l.listing_id != ?`, studentId, sectionId, exceptListingId),
 
   // Queries for the pages
+  // Class channels: open pings in a section
+  listingsInSection: (sectionId) => all(`
+    SELECT l.listing_id, l.section_id, l.title, l.description, l.member_limit, l.status, l.created_date,
+           cs.student_id AS creator_id, cs.name AS creator_name, ${SEATS}
+    FROM project_listings l ${CREATOR}
+    WHERE l.section_id = ? AND l.status IN ('Open', 'Full')
+    ORDER BY l.status = 'Full', l.listing_id DESC`, Number(sectionId)),
+
   // My Pings
   listingsCreatedBy: (studentId) => all(`
     SELECT l.listing_id, l.title, l.status, l.member_limit, s.course_code, s.section_code, ${SEATS},
       (SELECT COUNT(*) FROM join_requests r WHERE r.listing_id = l.listing_id AND r.status = 'Pending') AS pending_count
     FROM project_listings l ${CREATOR} ${SECTION} WHERE c.student_id = ? ORDER BY l.listing_id DESC`, studentId),
+
+  // My Requests
+  requestsByStudent: (studentId) => all(`
+    SELECT r.request_id, r.listing_id, r.message, r.request_date, r.status, r.decided_date,
+           l.title AS listing_title, l.status AS listing_status, l.member_limit,
+           s.course_code, s.section_code, cs.name AS creator_name, ${SEATS}
+    FROM join_requests r
+    JOIN project_listings l ON l.listing_id = r.listing_id
+    ${CREATOR} ${SECTION}
+    WHERE r.student_id = ?
+    ORDER BY r.request_id DESC`, studentId),
+
+  // My Teams
+  teamsForStudent: (studentId) => all(`
+    SELECT l.listing_id, l.title, l.description, l.status, l.member_limit, m.role AS my_role,
+           s.course_code, s.section_code, ${SEATS},
+           (SELECT ch.chat_id FROM chats ch WHERE ch.chat_type = 'TeamChat' AND ch.listing_id = l.listing_id) AS chat_id
+    FROM team_memberships m
+    JOIN project_listings l ON l.listing_id = m.listing_id
+    ${SECTION}
+    WHERE m.student_id = ? AND m.status = 'Active' AND l.status IN ('Open', 'Full', 'Closed')
+    ORDER BY l.listing_id DESC`, studentId),
 
   // Creator's request board
   requestsFor: (listingId) => all(`

@@ -9,8 +9,8 @@ class RuleError extends Error {
   }
 }
 
-const refuse = (message, rule) => new RuleError(400, message, rule);
-const forbid = (message, rule) => new RuleError(403, message, rule);
+const refuse = (message, rule, code) => new RuleError(400, message, rule, code);
+const forbid = (message, rule, code) => new RuleError(403, message, rule, code);
 const notFound = (what) => new RuleError(404, `${what} not found`);
 
 module.exports = { RuleError, refuse, forbid, notFound };
