@@ -2,16 +2,109 @@
    Coordinates the Project Ping scenario. The rules live in the ProjectListing and JoinRequest
    entities, and chat creation is passed to ChatController (Deliverable 2 Design Decision 1). */
 const { transaction } = require("../db");
+const { MIN_TEAM_SIZE } = require("../config");
 const repo = require("../repositories/ProjectRepository");
 const chats = require("../repositories/ChatRepository");
 const enrollment = require("../repositories/EnrollmentGateway");
 const ProjectListing = require("../entities/ProjectListing");
 const JoinRequest = require("../entities/JoinRequest");
 const ChatController = require("./ChatController");
-const { refuse, forbid } = require("../services/errors");
+const { refuse, forbid, notFound } = require("../services/errors");
 const { notify, notifyMany } = require("../services/notifier");
 
 const ProjectRequestController = {
+
+  // postListing
+  createListing(student, sectionId, title, description, limit) {
+    ChatController.requireConduct(student.student_id);
+    const secId = Number(sectionId);
+    const section = enrollment.findSection(secId);
+    if (!section) throw notFound("Course section");
+    if (!enrollment.isEnrolled(student.student_id, secId)) {
+      throw forbid("You must be enrolled in this course section to post a Project Ping", "BR-Enrolled");
+    }
+    const existingTeam = repo.activeTeamInSection(student.student_id, secId);
+    if (existingTeam) {
+      throw refuse(`You are already on a team in this section ("${existingTeam.title}")`, "BR-OneTeamPerSection");
+    }
+    const cleanTitle = String(title || "").trim();
+    if (!cleanTitle) throw refuse("Project Ping title is required", "FR-Listing");
+    const memberLimit = Number(limit);
+    if (!Number.isInteger(memberLimit) || memberLimit < MIN_TEAM_SIZE || memberLimit > section.max_group_size) {
+      throw refuse(`Team size must be between ${MIN_TEAM_SIZE} and ${section.max_group_size} for ${section.course_code}`, "BR-GroupSize");
+    }
+
+    return transaction(() => {
+      const listingId = repo.createListing({
+        sectionId: secId,
+        title: cleanTitle,
+        description: String(description || "").trim(),
+        memberLimit
+      });
+      repo.addMembership(listingId, student.student_id, "Creator");
+
+      const courseChat = chats.findCourseChat(secId);
+      if (courseChat) {
+        chats.addMessage(courseChat.chat_id, null, `${student.name} posted a Project Ping: "${cleanTitle}" (team of ${memberLimit}).`);
+      }
+      return { listingId };
+    });
+  },
+
+ 
+  submitJoinRequest(student, listingId, message) {
+    ChatController.requireConduct(student.student_id);
+    const listing = ProjectListing.find(listingId);
+    const check = listing.checkEligibility(student.student_id);
+    if (!check.eligible) throw refuse(check.reason, check.rule);
+
+    return transaction(() => {
+      const requestId = repo.createRequest({
+        listingId: listing.listing_id,
+        studentId: student.student_id,
+        message: String(message || "").trim()
+      });
+      notify(
+        listing.creatorId(),
+        `${student.name} requested to join "${listing.title}".`,
+        `/mypings.html?listing=${listing.listing_id}`
+      ); // notifyHost
+      return { requestId, status: "Pending" };
+    });
+  },
+
+  withdrawRequest(student, requestId) {
+    ChatController.requireConduct(student.student_id);
+    const request = JoinRequest.find(requestId);
+    if (request.student_id !== student.student_id) throw forbid("You can only withdraw your own requests", "BR-OwnerOnly");
+    return transaction(() => {
+      const status = request.withdraw();
+      const listing = ProjectListing.find(request.listing_id);
+      notify(listing.creatorId(), `${student.name} withdrew their request for "${listing.title}".`, `/mypings.html?listing=${listing.listing_id}`);
+      return { status };
+    });
+  },
+
+  leaveTeam(student, listingId) {
+    ChatController.requireConduct(student.student_id);
+    const listing = ProjectListing.find(listingId);
+    if (listing.isCreator(student.student_id)) {
+      throw refuse("Creators cannot leave their own team.", "BR-CreatorStay");
+    }
+    if (!listing.getMemberIds().includes(student.student_id)) {
+      throw refuse("You are not an active member of this team.", "BR-NotMember");
+    }
+    return transaction(() => {
+      repo.leaveMembership(listing.listing_id, student.student_id);
+      if (listing.status === "Full" && listing.seatsTaken() < listing.member_limit) {
+        listing.reopenListing();
+      }
+      const teamChat = chats.findTeamChat(listing.listing_id);
+      if (teamChat) ChatController.removeFromTeamChat(teamChat.chat_id, student.student_id, student.name);
+      notify(listing.creatorId(), `${student.name} left "${listing.title}".`, `/mypings.html?listing=${listing.listing_id}`);
+      return { ok: true };
+    });
+  },
 
   processDecision(student, requestId, decision) {
     ChatController.requireConduct(student.student_id);
@@ -28,7 +121,7 @@ const ProjectRequestController = {
     }
     if (decision !== "approve") throw refuse("Decision must be approve or decline", "FR-15");
 
-    // Re-check what could have changed since the request was sent
+    // double check what could have changed since the request was sent
     if (request.status !== "Pending") throw refuse(`Only Pending requests can be approved (this one is ${request.status})`, "BR-x");
     if (listing.status !== "Open") throw refuse(`The Project Ping is ${listing.status}, so no more students can be approved`, "BR-x");
     if (!enrollment.isEnrolled(request.student_id, listing.section_id)) {
@@ -39,8 +132,8 @@ const ProjectRequestController = {
 
     return transaction(() => {
       const name = repo.studentName(request.student_id);
-      const full = listing.addMember(request.student_id); // full = addMember(studentId)
-      request.approveRequest();                           // status = approveRequest()
+      const full = listing.addMember(request.student_id); // full 
+      request.approveRequest();                           // status
       notify(request.student_id, `You were approved to join "${listing.title}".`, `/teams.html?listing=${listing.listing_id}`);
 
       // Their other pending requests in this section are withdrawn
@@ -53,7 +146,7 @@ const ProjectRequestController = {
       if (existingChat) ChatController.addToTeamChat(existingChat.chat_id, request.student_id, name);
       if (!full) return { status: "Approved", becameFull: false };
 
-      // [team now full] closeListing(); getMemberIds(); createTeamChat(listingId, memberIds)
+      // Team now full. Send notifications to all members
       listing.closeListing();
       for (const pending of repo.pendingRequests(listing.listing_id)) {
         new JoinRequest(pending).declineRequest();
