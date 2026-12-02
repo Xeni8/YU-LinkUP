@@ -6,6 +6,7 @@ const { PORT } = require("./config");
 const { createSchema } = require("./db");
 const { handleApi } = require("./router");
 require("./routes"); // registers every /api route
+require("./chatRoutes");
 
 createSchema();
 

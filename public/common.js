@@ -75,7 +75,8 @@ async function attempt(fn, successText) {
 
 // Nav Bar
 const NAV_LINKS = [
-  ["/mypings.html", "My Pings"]
+  ["/mypings.html", "My Pings"],
+  ["/teams.html", "My Teams"]
 ];
 
 // Every signed-in page calls this first. Sends the student to the Code of Conduct if needed.
