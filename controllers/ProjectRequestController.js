@@ -47,6 +47,12 @@ const ProjectRequestController = {
       if (courseChat) {
         chats.addMessage(courseChat.chat_id, null, `${student.name} posted a Project Ping: "${cleanTitle}" (team of ${memberLimit}).`);
       }
+      const classmates = enrollment.getEnrolledStudentIds(secId).filter((id) => id !== student.student_id);
+      notifyMany(
+        classmates,
+        `${student.name} posted a Project Ping in ${section.course_code} ${section.section_code}: "${cleanTitle}".`,
+        `/channels.html?section=${secId}`
+      );
       return { listingId };
     });
   },
