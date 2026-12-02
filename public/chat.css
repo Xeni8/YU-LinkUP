@@ -1,0 +1,3 @@
+.app > .split.teams::before { content: "Team overview"; grid-column: 1 / -1; padding-bottom: 18px; border-bottom: 1px solid var(--line); font-size: 1.45rem; font-weight: 500; }
+.team-chat .chat { height: 460px; }
+.chat-form button { white-space: nowrap; }
