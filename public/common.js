@@ -75,7 +75,9 @@ async function attempt(fn, successText) {
 
 // Nav Bar
 const NAV_LINKS = [
+  ["/channels.html", "Class Channels"],
   ["/mypings.html", "My Pings"],
+  ["/requests.html", "My Requests"],
   ["/teams.html", "My Teams"]
 ];
 
@@ -88,13 +90,56 @@ async function initPage() {
   }
   const logout = async () => { await api("POST", "/api/logout"); location.href = "/login.html"; };
 
+  const bellCount = h("span", { className: "bell-count", hidden: true });
+  const notifPanel = h("div", { className: "notif-panel", hidden: true });
+  const bellBtn = h("button", {
+    className: "bell",
+    type: "button",
+    "aria-label": "Notifications",
+    onClick: (e) => {
+      e.stopPropagation();
+      notifPanel.hidden = !notifPanel.hidden;
+    }
+  }, "🔔", bellCount);
+  const bellWrap = h("div", { className: "bell-wrap" }, bellBtn, notifPanel);
+
+  document.addEventListener("click", (e) => {
+    if (!bellWrap.contains(e.target)) notifPanel.hidden = true;
+  });
+
+  async function refreshNotifications() {
+    try {
+      const list = await api("GET", "/api/notifications");
+      const unread = list.filter((n) => !n.is_read).length;
+      bellCount.textContent = unread > 9 ? "9+" : String(unread);
+      bellCount.hidden = unread === 0;
+      render(notifPanel,
+        h("h3", null, "Notifications"),
+        list.length
+          ? list.map((n) => h("a", {
+              className: "notif" + (n.is_read ? "" : " unread"),
+              href: n.link || "#",
+              onClick: async (e) => {
+                if (!n.link) e.preventDefault();
+                if (!n.is_read) await api("POST", "/api/notifications/read", { notificationId: n.notification_id });
+                if (n.link) location.href = n.link;
+                else await refreshNotifications();
+              }
+            }, n.text, h("small", null, formatTime(n.created_at))))
+          : h("p", { className: "empty" }, "No notifications yet.")
+      );
+    } catch (_) { /* ignore background polling errors */ }
+  }
+
   render(document.getElementById("nav"), h("div", { className: "nav-inner" },
-    h("a", { className: "brand", href: "/mypings.html" }, "YU Link Up"),
+    h("a", { className: "brand", href: "/channels.html" }, "YU Link Up"),
     h("nav", null, NAV_LINKS.map(([href, label]) => h("a", { href, className: location.pathname === href ? "active" : null }, label))),
     h("div", { className: "nav-right" },
-
+      bellWrap,
       h("span", { className: "who" }, me.name),
       h("button", { onClick: logout }, "Log out"))));
 
+  await refreshNotifications();
+  setInterval(refreshNotifications, 5000);
   return me;
 }

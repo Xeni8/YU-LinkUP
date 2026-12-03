@@ -30,7 +30,7 @@
           className: "student-btn",
           onClick: async () => {
             await api("POST", "/api/login", { studentId: s.student_id });
-            location.href = "/mypings.html"; 
+            location.href = "/channels.html"; 
           }
         }, h("strong", null, s.name), h("small", null, s.email))
       ));

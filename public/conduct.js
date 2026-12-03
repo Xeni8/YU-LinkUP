@@ -1,6 +1,6 @@
 async function showConduct() {
   const info = await api("GET", "/api/conduct");
-  if (info.accepted) { location.href = "/mypings.html"; return; }
+  if (info.accepted) { location.href = "/channels.html"; return; }
 
   const agree = h("input", { type: "checkbox", id: "agree" });
   const button = h("button", { className: "btn-primary", disabled: true, onClick: accept }, "Accept and continue");
@@ -15,7 +15,7 @@ async function showConduct() {
 
 async function accept() {
   const ok = await attempt(() => api("POST", "/api/conduct/accept"));
-  if (ok) location.href = "/mypings.html";
+  if (ok) location.href = "/channels.html";
 }
 
 showConduct();

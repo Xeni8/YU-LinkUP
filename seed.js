@@ -106,14 +106,10 @@ transaction(() => {
   request(1, 7, "Interested if there's still room!", "Pending");
   say(channel(1), null, 'Madison Cross posted a Project Ping: "Term project team (need 2 more)" (team of 4).', "2026-11-15 14:00:00");
 
-  // Ping 2: Aston's ITEC 3505 partner search, 1 of 2 seats
+  // Ping 2: Aston's ITEC 3505 partner search, 1 of 2 seats (no pre-seeded requests so students can request to join live)
   listing(2, 2, "Case Study #2 Assignment",
     "Looking for one partner for the case study assignment. I can meet on campus most weekdays after 4.", 2, "Open");
   member(2, 4, "Creator");
-  // Two pending requests, so the creator board can show a team filling up: approving one makes the
-  // Ping Full, declines the other, and creates the team chat 
-  request(2, 2, "I'd be happy to team up with you", "Pending");
-  request(2, 8, "I'm free weekdays after 5 if that works!", "Pending");
   say(channel(2), null, 'Aston Barnes posted a Project Ping: "Case Study #2 Assignment" (team of 2).', "2026-11-15 14:00:00");
 
   // Ping 3: Chloe's ITEC 4030 study group, already Full, with its team chat

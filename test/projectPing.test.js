@@ -37,8 +37,14 @@ test("Approving a dropped student (Noah, id 7) on Ping 1 is refused", () => {
 
 test("Approving Ben (id 2) on Ping 2 fills the team, declines Jenna (id 8), and creates TeamChat with members", () => {
   const aston = student(4);
-  const benReq = db.prepare("SELECT request_id FROM join_requests WHERE listing_id = 2 AND student_id = 2").get();
-  const result = PRC.processDecision(aston, benReq.request_id, "approve");
+  const ben = student(2);
+  const jenna = student(8);
+  ChatController.acceptCodeOfConduct(jenna.student_id);
+
+  const { requestId: benReqId } = PRC.submitJoinRequest(ben, 2, "I'd be happy to team up with you");
+  PRC.submitJoinRequest(jenna, 2, "I'm free weekdays after 5 if that works!");
+
+  const result = PRC.processDecision(aston, benReqId, "approve");
 
   assert.equal(result.status, "Approved");
   assert.equal(result.becameFull, true);
