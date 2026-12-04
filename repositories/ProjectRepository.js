@@ -32,6 +32,13 @@ const ProjectRepository = {
   leaveMembership: (listingId, studentId) =>
     run("UPDATE team_memberships SET status = 'Left', left_date = datetime('now') WHERE listing_id = ? AND student_id = ? AND status = 'Active'",
       listingId, studentId),
+  transferCreator: (listingId, fromStudentId, toStudentId) => {
+    run("UPDATE team_memberships SET role = 'Member' WHERE listing_id = ? AND student_id = ?", listingId, fromStudentId);
+    run("UPDATE team_memberships SET role = 'Creator' WHERE listing_id = ? AND student_id = ? AND status = 'Active'", listingId, toStudentId);
+  },
+  withdrawApprovedRequest: (listingId, studentId) =>
+    run("UPDATE join_requests SET status = 'Withdrawn', decided_date = datetime('now') WHERE listing_id = ? AND student_id = ? AND status = 'Approved'",
+      listingId, studentId),
 
   // Student's active team in this section, if any
   activeTeamInSection: (studentId, sectionId) => one(`
@@ -73,7 +80,8 @@ const ProjectRepository = {
   requestsByStudent: (studentId) => all(`
     SELECT r.request_id, r.listing_id, r.message, r.request_date, r.status, r.decided_date,
            l.title AS listing_title, l.status AS listing_status, l.member_limit,
-           s.course_code, s.section_code, cs.name AS creator_name, ${SEATS}
+           s.course_code, s.section_code, cs.name AS creator_name, ${SEATS},
+           EXISTS(SELECT 1 FROM team_memberships m WHERE m.listing_id = l.listing_id AND m.student_id = r.student_id AND m.status = 'Active') AS is_member
     FROM join_requests r
     JOIN project_listings l ON l.listing_id = r.listing_id
     ${CREATOR} ${SECTION}

@@ -82,3 +82,26 @@ test("createListing + checkEligibility + submitJoinRequest + withdrawRequest end
   const withdrawn = PRC.withdrawRequest(roger, requestId);
   assert.equal(withdrawn.status, "Withdrawn");
 });
+
+test("creator can leave a solo group (cancels it) or a multi-member group (transfers creator)", () => {
+  const roger = student(5); // in ITEC 4020 (section 4)
+  const bianca = student(6); // in ITEC 4020 (section 4)
+
+  // Solo creator leaves -> listing becomes Cancelled
+  const { listingId: soloId } = PRC.createListing(roger, 4, "Accidental Group", "", 2);
+  const soloLeave = PRC.leaveTeam(roger, soloId);
+  assert.equal(soloLeave.cancelled, true);
+  assert.equal(ProjectListing.find(soloId).status, "Cancelled");
+
+  // Creator with another member leaves -> Bianca becomes Creator
+  const { listingId: multiId } = PRC.createListing(roger, 4, "Shared Group", "", 3);
+  const { requestId } = PRC.submitJoinRequest(bianca, multiId, "Joining!");
+  PRC.processDecision(roger, requestId, "approve");
+
+  const multiLeave = PRC.leaveTeam(roger, multiId);
+  assert.equal(multiLeave.cancelled, false);
+  const updated = ProjectListing.find(multiId);
+  assert.equal(updated.status, "Open");
+  assert.equal(updated.isCreator(bianca.student_id), true);
+  assert.equal(updated.isCreator(roger.student_id), false);
+});

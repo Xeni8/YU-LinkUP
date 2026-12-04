@@ -59,6 +59,11 @@ class ProjectListing {
     repo.saveListing(this);
   }
 
+  cancelListing() {
+    this.status = "Cancelled";
+    repo.saveListing(this);
+  }
+
 
 }
 module.exports = ProjectListing;

@@ -36,8 +36,9 @@ function showTeam(team) {
       team.description && h("p", { className: "desc" }, team.description),
       h("div", { className: "members" }, team.members.map((m) =>
         h("span", { className: "chip" }, m.name + (m.student_id === me.id ? " (you)" : "") + (m.role === "Creator" ? " · creator" : "")))),
-      team.my_role !== "Creator" && h("div", { className: "actions" },
-        h("button", { className: "btn-delete", onClick: () => leave(team) }, "Leave team"))),
+      h("div", { className: "actions" },
+        h("button", { className: "btn-delete", onClick: () => leave(team) },
+          team.my_role === "Creator" && team.members.length === 1 ? "Cancel & leave group" : "Leave team"))),
     chatBox);
 
   if (team.chat_id) {

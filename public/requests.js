@@ -11,7 +11,7 @@ async function load() {
       r.message && h("p", { className: "desc" }, "“" + r.message + "”"),
       r.status === "Pending" && h("div", { className: "actions" },
         h("button", { className: "btn-delete", onClick: () => withdraw(r.request_id) }, "Withdraw")),
-      r.status === "Approved" && h("div", { className: "actions" },
+      r.status === "Approved" && r.is_member && h("div", { className: "actions" },
         h("a", { href: `/teams.html?listing=${r.listing_id}` }, "Open team chat →")))
   );
 }

@@ -2,6 +2,7 @@
 let me = null;
 let channels = [];
 let selectedSectionId = Number(new URLSearchParams(location.search).get("section")) || null;
+const draftIntros = new Map();
 
 const sectionSelect = document.getElementById("sectionSelect");
 const messagesBox = document.getElementById("messages");
@@ -95,7 +96,11 @@ async function loadListings(sectionId) {
   }
   render(listingsBox, listings.map((l) => {
     const pct = Math.round((l.seats_taken / l.member_limit) * 100);
-    const msgInput = h("input", { placeholder: "Optional intro message..." });
+    const msgInput = h("input", {
+      placeholder: "Optional intro message...",
+      value: draftIntros.get(l.listing_id) || "",
+      onInput: (e) => draftIntros.set(l.listing_id, e.target.value)
+    });
     let actionEl;
     if (l.is_creator) {
       actionEl = h("a", { href: `/mypings.html?listing=${l.listing_id}` }, "Manage requests →");
@@ -112,6 +117,7 @@ async function loadListings(sectionId) {
           e.preventDefault();
           const ok = await attempt(async () => {
             await api("POST", `/api/listings/${l.listing_id}/requests`, { message: msgInput.value });
+            draftIntros.delete(l.listing_id);
           }, "Join request sent!");
           if (ok) await loadListings(sectionId);
         }
@@ -150,11 +156,20 @@ document.getElementById("chatForm").addEventListener("submit", async (e) => {
 initPage().then((user) => {
   me = user;
   loadChannels();
-  setInterval(() => {
+  setInterval(async () => {
     const ch = currentChannel();
-    if (ch) {
-      loadMessages(ch.chat_id);
+    if (!ch) return;
+    loadMessages(ch.chat_id);
+    if (!listingsBox.contains(document.activeElement)) {
       loadListings(ch.section_id);
     }
+    try {
+      const fresh = await api("GET", "/api/channels");
+      const updated = fresh.find((c) => c.section_id === ch.section_id);
+      if (updated && Boolean(updated.active_team) !== Boolean(ch.active_team)) {
+        channels = fresh;
+        renderPingForm(updated);
+      }
+    } catch (_) { /* ignore background polling errors */ }
   }, 5000);
 });

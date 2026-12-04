@@ -94,21 +94,38 @@ const ProjectRequestController = {
   leaveTeam(student, listingId) {
     ChatController.requireConduct(student.student_id);
     const listing = ProjectListing.find(listingId);
-    if (listing.isCreator(student.student_id)) {
-      throw refuse("Creators cannot leave their own team.", "BR-CreatorStay");
-    }
     if (!listing.getMemberIds().includes(student.student_id)) {
       throw refuse("You are not an active member of this team.", "BR-NotMember");
     }
+    const wasCreator = listing.isCreator(student.student_id);
     return transaction(() => {
       repo.leaveMembership(listing.listing_id, student.student_id);
+      repo.withdrawApprovedRequest(listing.listing_id, student.student_id);
+      const teamChat = chats.findTeamChat(listing.listing_id);
+      if (teamChat) ChatController.removeFromTeamChat(teamChat.chat_id, student.student_id, student.name);
+
+      const remaining = repo.activeMembers(listing.listing_id);
+      if (wasCreator && remaining.length === 0) {
+        listing.cancelListing();
+        for (const pending of repo.pendingRequests(listing.listing_id)) {
+          new JoinRequest(pending).declineRequest();
+          notify(pending.student_id, `"${listing.title}" was cancelled by its creator.`, "/requests.html");
+        }
+        return { ok: true, cancelled: true };
+      }
+
+      if (wasCreator) {
+        const nextCreator = remaining[0];
+        repo.transferCreator(listing.listing_id, student.student_id, nextCreator.student_id);
+        notify(nextCreator.student_id, `${student.name} left "${listing.title}". You are now the team creator.`, `/mypings.html?listing=${listing.listing_id}`);
+      } else {
+        notify(listing.creatorId(), `${student.name} left "${listing.title}".`, `/mypings.html?listing=${listing.listing_id}`);
+      }
+
       if (listing.status === "Full" && listing.seatsTaken() < listing.member_limit) {
         listing.reopenListing();
       }
-      const teamChat = chats.findTeamChat(listing.listing_id);
-      if (teamChat) ChatController.removeFromTeamChat(teamChat.chat_id, student.student_id, student.name);
-      notify(listing.creatorId(), `${student.name} left "${listing.title}".`, `/mypings.html?listing=${listing.listing_id}`);
-      return { ok: true };
+      return { ok: true, cancelled: false };
     });
   },
 
