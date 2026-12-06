@@ -67,7 +67,7 @@ async function attempt(fn, successText) {
     if (successText) toast(successText, "ok");
     return true;
   } catch (err) {
-    toast(err.rule ? `${err.message} (${err.rule})` : err.message);
+    toast(err.message);
     return false;
   }
 }
